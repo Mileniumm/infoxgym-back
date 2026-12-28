@@ -1,39 +1,59 @@
 import {
-  Controller,
-  Get,
-  Post,
   Body,
-  Param,
+  Controller,
   Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
   Put,
+  UseGuards,
 } from '@nestjs/common';
+import { AdminGuard } from '../auth/admin.guard';
+import { ScheduleDto } from './dto/schedule.dto';
 import { ScheduleService } from './schedule.service';
-import { Schedule, SchedulePost } from './entities/schedule.entity';
 
+/** Leer los horarios es público. Modificarlos es solo para administración. */
 @Controller('schedule')
 export class ScheduleController {
   constructor(private readonly scheduleService: ScheduleService) {}
 
-  @Post(':day_id')
-  create(@Param('day_id') day_id: string, @Body() schedule: SchedulePost) {
-    const id = parseInt(day_id);
-    return this.scheduleService.create(id, schedule);
+  @Get()
+  async findAll() {
+    return {
+      message: 'Horario obtenido correctamente',
+      data: await this.scheduleService.findAll(),
+    };
   }
 
-  @Get()
-  findAll() {
-    return this.scheduleService.findAll();
+  @Post(':day_id')
+  @UseGuards(AdminGuard)
+  async create(
+    @Param('day_id', ParseIntPipe) dayId: number,
+    @Body() schedule: ScheduleDto,
+  ) {
+    return {
+      message: 'Clase creada correctamente',
+      data: await this.scheduleService.create(dayId, schedule),
+    };
   }
 
   @Put(':id')
-  update(@Param('id') day_id: string, @Body() schedule: Schedule) {
-    const id = parseInt(day_id);
-    return this.scheduleService.update(+id, schedule);
+  @UseGuards(AdminGuard)
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() schedule: ScheduleDto,
+  ) {
+    return {
+      message: 'Clase actualizada correctamente',
+      data: await this.scheduleService.update(id, schedule),
+    };
   }
 
   @Delete(':id')
-  remove(@Param('id') day_id: string) {
-    const id = parseInt(day_id);
-    return this.scheduleService.remove(id);
+  @UseGuards(AdminGuard)
+  async remove(@Param('id', ParseIntPipe) id: number) {
+    await this.scheduleService.remove(id);
+    return { message: 'Clase eliminada correctamente' };
   }
 }

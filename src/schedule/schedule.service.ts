@@ -1,57 +1,46 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
-import { SupabaseService } from '../supabase/supabase.service';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ScheduleRepository } from './schedule.repository';
+import { DaySchedule, Schedule, ScheduleData } from './schedule.types';
 
 @Injectable()
 export class ScheduleService {
-  constructor(private readonly supabaseService: SupabaseService) {}
+  constructor(private readonly schedules: ScheduleRepository) {}
 
-  async findAll() {
-    const { data, error } = await this.supabaseService.client
-      .from('days')
-      .select(
-        'id, name, schedules (id, start_time, end_time, activity, trainer)',
-      )
-      .order('id');
-
-    if (error) throw new BadRequestException(error.message);
-    return {
-      message: 'Horario obtenido exitosamente',
-      data: data,
-    };
+  findAll(): Promise<DaySchedule[]> {
+    return this.schedules.findDays();
   }
 
-  async create(day_id: number, schedule) {
-    const { data, error } = await this.supabaseService.client
-      .from('schedules')
-      .insert({ day_id, ...schedule })
-      .select();
-    if (error) throw new BadRequestException(error.message);
-    return {
-      message: 'Horario creado correctamente',
-      data: data,
-    };
+  async create(dayId: number, data: ScheduleData): Promise<Schedule> {
+    this.validarHoras(data);
+    const dias = await this.schedules.findDays();
+    if (!dias.some((dia) => dia.id === dayId)) {
+      throw new NotFoundException('No existe ese día.');
+    }
+    return this.schedules.create(dayId, data);
   }
 
-  async update(day_id: number, schedule) {
-    const { data, error } = await this.supabaseService.client
-      .from('schedules')
-      .update({ day_id, ...schedule })
-      .eq('id', day_id)
-      .select();
-    if (error) throw new BadRequestException(error.message);
-    return {
-      message: `Horario con id ${day_id} actualizado correctamente`,
-      data: data,
-    };
+  async update(id: number, data: ScheduleData): Promise<Schedule> {
+    this.validarHoras(data);
+    const editado = await this.schedules.update(id, data);
+    if (!editado) throw new NotFoundException('No existe esa clase.');
+    return editado;
   }
-  async remove(day_id: number) {
-    const { error } = await this.supabaseService.client
-      .from('schedules')
-      .delete()
-      .eq('id', day_id);
-    if (error) throw new BadRequestException(error.message);
-    return {
-      message: `Horario con id ${day_id} eliminado correctamente`,
-    };
+
+  async remove(id: number): Promise<void> {
+    const eliminado = await this.schedules.remove(id);
+    if (!eliminado) throw new NotFoundException('No existe esa clase.');
+  }
+
+  /** Con formato `HH:MM`, comparar los textos es comparar las horas. */
+  private validarHoras({ start_time, end_time }: ScheduleData): void {
+    if (end_time <= start_time) {
+      throw new BadRequestException(
+        'La hora de fin tiene que ser posterior a la de inicio.',
+      );
+    }
   }
 }
